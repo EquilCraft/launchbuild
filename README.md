@@ -1,125 +1,145 @@
-# Launcher template
+# EquilCraft launcher
 
-This repository builds the branded launcher of one project and the prestarter that installs and updates it. Copy it, edit `launcher.toml`, and push: the workflow builds both for every platform and publishes them to the storage of your project. This guide takes a new project from a copy of the template to its own launcher, running against the demo backend (`equil-publisher serve --memory`) on your machine. The settings, the branding and the releases are explained in [the launcher guide](equilauncher/docs/en/guides/launcher.md).
-
-## Layout
+This repository builds the EquilCraft launcher and its prestarter, the small
+program players download from the site, which installs the launcher, keeps it
+up to date and starts it. Both are built from
+[equilauncher](https://github.com/EquilCraft/equilauncher), kept here as the
+submodule `equilauncher/`; the repository was made from its
+`templates/launcher`.
 
 ```
-launcher.toml           the settings and the branding of the project
-branding/               the logo, the backlight and the tray icon of the sample
+launcher.toml           settings and branding, compiled into both programs
+branding/               logo, backlight and tray icon
+src/main.rs             the launcher: Launcher::new(..).run()
+prestarter/             the prestarter, a Cargo workspace of its own
 build.rs                checks launcher.toml and compiles it in
-src/main.rs             the launcher: Launcher::new(..).plugin(..).run()
-plugins/example/        an example plugin (a crate of the workspace)
-prestarter/             the prestarter: a workspace of its own, reads ../launcher.toml
-rust-toolchain.toml     the Rust toolchain of the launcher's repository
-.cargo/config.toml      links the C runtime into the Windows programs (RELEASE.md)
-equilauncher/           git submodule: the repository of the launcher
-.github/workflows/      the release workflow for GitHub
-.gitea/workflows/       the release workflow for Gitea
-RELEASE.md              how the release workflow works
+Cargo.lock              the lock of the launcher (prestarter/ has its own)
+rust-toolchain.toml     the Rust of the pinned equilauncher
+.cargo/config.toml      links the C runtime into the Windows programs
+.github/workflows/      the release build
+equilauncher/           git submodule, pinned to one commit
 ```
 
-Keep only the workflow folder of your host. The sample logo and colours are made up for the template: replace them with your own.
+## How a release happens
 
-## From the copy to a branded launcher
+1. A push to `master`, or a manual run (Actions, Release, Run workflow), runs
+   `.github/workflows/release.yml`. It builds the launcher and the prestarter
+   for Windows x86_64, macOS arm64 and x86_64, Linux x86_64 and arm64 (plain
+   binaries and AppImages) and FreeBSD x86_64. The build number `EQUIL_BUILD`
+   is the run number. The run uploads `release-<os>-<arch>`,
+   `release-artifacts` (`artifacts.txt`, one `KIND:OS:ARCH=ARTIFACT/FILE` per
+   line) and `prestarter-downloads`.
+2. The workflow publishes nothing: the variable `EQUIL_STORAGE` stays unset
+   and the repository holds no secrets. When the run succeeds, a webhook of
+   this repository tells the production backend. The server downloads the
+   artifacts, builds `equil-publisher` at the run's equilauncher commit and
+   publishes the release with the signing key, which never leaves the server.
+   See equilbackend `docs/deploy.md`, "Launcher releases" and "Rolling back a
+   launcher release".
+3. Players get the new launcher at the next start of the prestarter; the
+   site's download page offers the new prestarter.
 
-You need the Rust toolchain of `rust-toolchain.toml` (`rustup show` installs it) and, on Linux, the system libraries of GPUI (the `apt-get install` line of `equilauncher/.github/workflows/ci.yml`). Work in the copy; the commands are for a Unix shell (on Windows the programs end with `.exe`).
+The server relies on the workflow path `.github/workflows/release.yml`, the
+branch `master`, the submodule path `equilauncher`, the artifact
+`release-artifacts` and the build number being the run number: change none of
+them without changing equilbackend `deploy/launcher-publish.sh`. A re-run of a
+published run is not published again; push or start the workflow for a new
+number. The template's description of the workflow, with the code signing
+secrets (all optional, none set), is `equilauncher/templates/launcher/RELEASE.md`.
 
-1. Copy the template into a new repository of your own, so that `launcher.toml` is in its root.
+## The signing key
 
-2. Add the launcher's repository as the submodule `equilauncher/`. The crates of this template are path dependencies of it:
+`public_keys` in `launcher.toml` must contain the public half of the
+production signing key. The launcher and the prestarter trust only the keys
+they were built with and refuse a release signed by any other key: a build
+without the production key installs nothing for players, and a launcher that
+does not know the signing key can never update again, only be installed anew
+by hand. To rotate the key, first release a build that lists both keys, and
+only then sign with the new one.
 
-   ```sh
-   git submodule add <url of the equilauncher repository> equilauncher
-   ```
+The same keys verify the manifests of the game clients. Sign the clients with
+this key, or add the clients' key here and release that build before the first
+client is published.
 
-   For a local try a symbolic link to a checkout works as well: `ln -s <path of the checkout> equilauncher`. Pin the submodule to one release, and after you move it, copy the `[patch.crates-io]` entries and the toolchain again from the root of that release. A release is the tag `vX.Y.Z`: `git -C equilauncher checkout v1.0.0`, then `git add equilauncher`. `CHANGELOG.md` of the launcher's repository lists the changes of each release, and every 1.x release speaks spec version 1. The release also has this template as `equilauncher-launcher-template-<version>.zip`, which can replace copying the folder in step 1. If the repository of `equilauncher` is private, add it by its SSH URL and give the workflow a deploy key: see "A private equilauncher" in `RELEASE.md`.
+## Building locally
 
-3. Build the publisher and put it on the `PATH` of the shell:
+`rustup show` installs the toolchain; on Linux, GPUI needs the system
+libraries of the `apt-get install` line in
+`equilauncher/.github/workflows/ci.yml`. The first build takes several
+minutes.
 
-   ```sh
-   cargo install --path equilauncher/crates/equil-publisher
-   ```
+```sh
+git submodule update --init
+EQUIL_BUILD=1 cargo build --release           # target/release/launcher
+(cd prestarter && cargo build --release)      # prestarter/target/release/prestarter
+cargo clippy --workspace --all-targets -- -D warnings
+(cd prestarter && cargo clippy --all-targets -- -D warnings)
+```
 
-4. Make the signing key of the project. The command prints the public key and writes the secret key to the file; it never overwrites a file. The secret key never goes to the repository (`.gitignore` skips `*.key`); in the CI it is the secret `EQUIL_SIGNING_KEY`:
+A local build talks to the production backend and trusts only the production
+key. To try one against the demo backend (`equil-publisher serve --memory`),
+follow `equilauncher/templates/launcher/README.md` with a throwaway key and a
+local `backend_url`, and do not commit those changes.
 
-   ```sh
-   equil-publisher keygen project.key
-   ```
+## Settings and branding
 
-5. Edit `launcher.toml`. Every key is explained in the file. For this try set:
-   - `backend_url = "http://127.0.0.1:8080/"`, the address of the demo backend of step 8;
-   - `project_name`, a name of your own: the data of the launcher goes to `~/.<project_name>` (on Windows `%APPDATA%\<project_name>`);
-   - `public_keys = ["<the public key of step 4>"]`;
-   - the `[branding]` name, accent colour (`gold`) and the files under `branding/`. The logo is an SVG, the backlight a square PNG of at least 400 px (800 px is better), the tray icon a PNG. Fonts are optional (`[fonts]`).
+Every key of `launcher.toml` is commented in the file and explained in
+`equilauncher/docs/en/guides/launcher.md`. Edit it and push: the next release
+carries the change. `build.rs` checks the file and the files it names; a bad
+value stops the build and names the key, and an unknown key is a warning in
+the build log. Never change `project_name`: it names the players' data
+directory, so a new name logs every player out and downloads every game again.
 
-   Without a public key nothing verifies, so the prestarter installs nothing, and the build warns about it. A bad value or an unusable file stops the build and names the key or the path.
+The branding comes from the site:
 
-6. Build the launcher and the prestarter. `EQUIL_BUILD` is the build number of the release: it grows with every release, and the launcher and `publish-launcher` use it to tell old from new. The first build takes several minutes (GPUI, and LTO in the release profile); the prestarter reads the same `launcher.toml` and has its own build:
+- `gold`: the site's accent, `--primary` in equilbackend `assets/css/tokens.css`.
+- `branding/logo.svg`: the site's `priv/static/images/logo.svg`, made drawable
+  by resvg, which the launcher uses (the comment in the file says how).
+- `branding/backlight.png`: EquilCraft's glow `ui_logo_glow.png`, the one the
+  launcher's design was made with
+  (`equilauncher/docs/superpowers/specs/2026-11-24-gui-mockups/assets/`). The
+  original is 300 px; it is scaled to 800 px with Lanczos in premultiplied
+  alpha, so the build never enlarges it. A larger original would be sharper.
+- `branding/tray.png`: the gem of the site's logo, rendered at 64 px. The
+  workflow also packs this file as the icon of the Linux AppImages.
 
-   ```sh
-   EQUIL_BUILD=1 cargo build --release
-   (cd prestarter && cargo build --release)
-   ```
+The macOS bundle identifier of the prestarter app is `BUNDLE_ID` in the
+workflow.
 
-   In PowerShell set the number first: `$env:EQUIL_BUILD = "1"`. The launcher is `target/release/launcher` and the prestarter is `prestarter/target/release/prestarter`.
+## Updating equilauncher
 
-7. Publish the build to a storage directory. `--build` is the number of step 6; each `--artifact` is `<kind>:<os>:<arch>=<path>` (kinds, systems and architectures are in [the release guide](equilauncher/docs/en/spec/release.md)). Give the files of your system, for example on Linux:
+Pin only commits that are on GitHub: the server fetches the pinned commit to
+build the publisher.
 
-   ```sh
-   equil-publisher publish-launcher --storage ./storage --key-file project.key \
-     --build 1 \
-     --artifact launcher:linux:x86_64=target/release/launcher \
-     --artifact prestarter:linux:x86_64=prestarter/target/release/prestarter
-   ```
-
-8. Start the demo backend over the storage. It accepts any password and keeps its state in memory, so it is for tries only. Keep it running in its own shell:
-
-   ```sh
-   equil-publisher serve --memory --storage ./storage
-   ```
-
-   Check that it announces the build (the header is part of the spec; a request without it is refused):
-
-   ```sh
-   curl -H 'Equil-Spec-Version: 1' http://127.0.0.1:8080/meta
-   ```
-
-   The answer holds `"launcher":{"required_build":1,"release_url":...}`.
-
-9. Run the prestarter, with `--debug` to get log files:
-
-   ```sh
-   prestarter/target/release/prestarter --debug
-   ```
-
-   It checks the release against the keys of `launcher.toml`, shows a small window while it downloads the launcher, starts the launcher and exits. The launcher opens with your name, logo and accent colour. It asks for no address: the backend is the one of `launcher.toml`. Log in with any name and password. To publish a game to play, see [the client template](equilauncher/templates/client/README.md).
-
-   The launcher keeps the prestarter's location and starts it again: do not move or delete `prestarter/target/release/prestarter`, or copy it to a place of its own first and run that copy. The install directory and the logs are in `~/.<project_name>/launcher`.
-
-Edit, raise `EQUIL_BUILD`, build again and publish again: the next start of the prestarter updates the launcher.
+1. Move the submodule: `git -C equilauncher fetch`, then
+   `git -C equilauncher checkout <tag or commit>`, then `git add equilauncher`.
+2. From the new equilauncher, copy the `[patch.crates-io]` entries of its root
+   `Cargo.toml` into `Cargo.toml`, its `rust-toolchain.toml` over ours, and its
+   `Cargo.lock` and `prestarter/Cargo.lock` over ours. The next build trims the
+   locks to this project and keeps the versions equilauncher was tested with.
+3. Read its `CHANGELOG.md`, check `launcher.toml` against the guide (the build
+   warns about keys it does not know), and compare the template with what was
+   taken from it: `git -C equilauncher diff <old>..<new> -- templates/launcher`.
+4. The launcher and the backend must speak exactly the same spec version. If
+   the new equilauncher changes it, update equilbackend first.
+5. Build and check locally, commit, push: that is a new release.
 
 ## Plugins
 
-The guide [Writing a plugin](equilauncher/docs/en/guides/plugins.md) covers the hooks, the screens and testing in full; the summary follows.
+A plugin is a Rust crate compiled into the launcher. The hooks and screens are
+in `equilauncher/docs/en/guides/plugins.md`, and
+`equilauncher/templates/launcher/plugins/example` is a sample. To add one:
 
-A plugin is a Rust crate compiled into the launcher. It implements the trait `equilauncher::Plugin`; every hook has a default that does nothing, so a plugin implements only what it needs. `Launcher::new(..).plugin(..)` adds a plugin; the hooks run the plugins in the order they were added.
+1. Make the crate in `plugins/<name>/`, with the package fields taken from the
+   workspace (`version.workspace = true` and so on, as the root package does)
+   and the dependency `equilauncher.workspace = true`.
+2. Add `<name> = { path = "plugins/<name>" }` to `[dependencies]` of
+   `Cargo.toml`; that makes it a member of the workspace.
+3. Add its `.plugin(..)` to `Launcher::new(..)` in `src/main.rs`.
 
-| Hook | When |
-| --- | --- |
-| `start` | Once, when the window is open and before the launcher connects. |
-| `login` | After a login finished and the account is saved. |
-| `profiles` | Each time the servers of the account arrive. The plugin may remove, add or reorder them. |
-| `pre_launch` | The command of the game is built and not yet spawned. The plugin may change its arguments and environment. |
-| `game_ended` | A game ended, or its Play failed or was cancelled. `equilauncher::equil_ui::plugin::is_crash` tells a crash. |
-| `screen` | Each render of a screen. A plugin may draw the screen of a `Route` instead of the built-in one; `Route::Plugin(name)` is a screen of your own. |
+Texts that players see are in Russian.
 
-`plugins/example` shows three of them: a banner with the player's name after login, the servers sorted by name, and a warning when a game crashes. The launcher re-exports the crates a plugin needs (`equil_api`, `equil_core`, `equil_format`, `equil_ui`, `gpui`), so a plugin depends on `equilauncher` only. A new plugin is a crate under `plugins/` and one `.plugin(..)` line in `src/main.rs`. The details of each hook (its thread, what it may block) are in the docs of the trait: `cargo doc -p equilauncher --open` in the submodule.
+## License
 
-## Releasing from the CI
-
-[RELEASE.md](RELEASE.md) describes the workflow that builds every target, signs the files when you give it the secrets, and publishes the release. The files of the game are published from a repository made from [the client template](equilauncher/templates/client/README.md).
-
-## Two files named launcher.toml
-
-This `launcher.toml` is read at build time and compiled in. The launcher may also keep a `launcher.toml` in the data directory of a player (for example `secret_store`); that is another file with other keys, and nothing here changes it.
+The code is GPL-3.0-only, like equilauncher. The EquilCraft name and the files
+of `branding/` belong to EquilCraft and are not covered by it.
