@@ -1,0 +1,3 @@
+[submodule "equilauncher"]
+	path = equilauncher
+	url = https://github.com/EquilCraft/equilauncher.git
