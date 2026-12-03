@@ -1,11 +1,14 @@
 # Builds the launcher and the prestarter for every hosted target, packages
-# them, signs them when the signing secrets are set, and publishes the
-# release with `equil-publisher publish-launcher`. See RELEASE.md.
+# them, signs them when the signing secrets are set, and uploads them with
+# release-artifacts/artifacts.txt. The variable EQUIL_STORAGE stays unset:
+# the production server publishes a successful run of master, with a signing
+# key that never comes here (README.md). The template's documentation of the
+# workflow: equilauncher/templates/launcher/RELEASE.md.
 name: Release
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   workflow_dispatch:
 
 env:
@@ -13,8 +16,8 @@ env:
   EQUIL_BUILD: ${{ github.run_number }}
   LAUNCHER_BIN: launcher
   PRESTARTER_BIN: prestarter
-  # The bundle identifier of the macOS prestarter app. Change it to your own.
-  BUNDLE_ID: com.example.launcher
+  # The bundle identifier of the macOS prestarter app.
+  BUNDLE_ID: com.equilcraft.launcher
 
 permissions:
   contents: read
@@ -70,26 +73,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # A private equilauncher needs the secret EQUILAUNCHER_SSH_KEY: see RELEASE.md.
+      # equilauncher is public: the submodule comes over HTTPS, with no key.
       - name: Check out the submodules
-        env:
-          EQUILAUNCHER_SSH_KEY: ${{ secrets.EQUILAUNCHER_SSH_KEY }}
-        run: |
-          set -eu
-          if [ -n "$EQUILAUNCHER_SSH_KEY" ]; then
-            ssh_dir="$(mktemp -d)"
-            trap 'rm -rf "$ssh_dir"' EXIT
-            printf '%s\n' "$EQUILAUNCHER_SSH_KEY" | tr -d '\r' > "$ssh_dir/key"
-            chmod 600 "$ssh_dir/key"
-            dir="$ssh_dir"
-            # Windows: a path that both Git's ssh and the system's read.
-            if command -v cygpath >/dev/null 2>&1; then dir="$(cygpath -m "$ssh_dir")"; fi
-            # Git checks the pinned commit by its hash, so the host key of
-            # the server is accepted on first sight.
-            GIT_SSH_COMMAND="ssh -i '$dir/key' -o IdentitiesOnly=yes -o UserKnownHostsFile='$dir/known_hosts' -o StrictHostKeyChecking=accept-new"
-            export GIT_SSH_COMMAND
-          fi
-          git submodule update --init --recursive
+        run: git submodule update --init --recursive
 
       - name: Install toolchain from rust-toolchain.toml
         run: |
@@ -266,26 +252,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # A private equilauncher needs the secret EQUILAUNCHER_SSH_KEY: see RELEASE.md.
+      # equilauncher is public: the submodule comes over HTTPS, with no key.
       - name: Check out the submodules
-        env:
-          EQUILAUNCHER_SSH_KEY: ${{ secrets.EQUILAUNCHER_SSH_KEY }}
-        run: |
-          set -eu
-          if [ -n "$EQUILAUNCHER_SSH_KEY" ]; then
-            ssh_dir="$(mktemp -d)"
-            trap 'rm -rf "$ssh_dir"' EXIT
-            printf '%s\n' "$EQUILAUNCHER_SSH_KEY" | tr -d '\r' > "$ssh_dir/key"
-            chmod 600 "$ssh_dir/key"
-            dir="$ssh_dir"
-            # Windows: a path that both Git's ssh and the system's read.
-            if command -v cygpath >/dev/null 2>&1; then dir="$(cygpath -m "$ssh_dir")"; fi
-            # Git checks the pinned commit by its hash, so the host key of
-            # the server is accepted on first sight.
-            GIT_SSH_COMMAND="ssh -i '$dir/key' -o IdentitiesOnly=yes -o UserKnownHostsFile='$dir/known_hosts' -o StrictHostKeyChecking=accept-new"
-            export GIT_SSH_COMMAND
-          fi
-          git submodule update --init --recursive
+        run: git submodule update --init --recursive
 
       - name: Build in a FreeBSD VM
         uses: vmactions/freebsd-vm@v1
@@ -330,27 +299,10 @@ jobs:
       - uses: actions/checkout@v5
         if: env.EQUIL_STORAGE != ''
 
-      # A private equilauncher needs the secret EQUILAUNCHER_SSH_KEY: see RELEASE.md.
+      # equilauncher is public: the submodule comes over HTTPS, with no key.
       - name: Check out the submodules
         if: env.EQUIL_STORAGE != ''
-        env:
-          EQUILAUNCHER_SSH_KEY: ${{ secrets.EQUILAUNCHER_SSH_KEY }}
-        run: |
-          set -eu
-          if [ -n "$EQUILAUNCHER_SSH_KEY" ]; then
-            ssh_dir="$(mktemp -d)"
-            trap 'rm -rf "$ssh_dir"' EXIT
-            printf '%s\n' "$EQUILAUNCHER_SSH_KEY" | tr -d '\r' > "$ssh_dir/key"
-            chmod 600 "$ssh_dir/key"
-            dir="$ssh_dir"
-            # Windows: a path that both Git's ssh and the system's read.
-            if command -v cygpath >/dev/null 2>&1; then dir="$(cygpath -m "$ssh_dir")"; fi
-            # Git checks the pinned commit by its hash, so the host key of
-            # the server is accepted on first sight.
-            GIT_SSH_COMMAND="ssh -i '$dir/key' -o IdentitiesOnly=yes -o UserKnownHostsFile='$dir/known_hosts' -o StrictHostKeyChecking=accept-new"
-            export GIT_SSH_COMMAND
-          fi
-          git submodule update --init --recursive
+        run: git submodule update --init --recursive
 
       - name: Install toolchain from rust-toolchain.toml
         if: env.EQUIL_STORAGE != ''
@@ -367,7 +319,7 @@ jobs:
 
       # One `--artifact` value of publish-launcher per line, the path within
       # the folder of the workflow artifact. A server that publishes the run
-      # itself reads the same file: see RELEASE.md.
+      # itself reads the same file: see README.md.
       - name: List the release files
         run: |
           set -euo pipefail
