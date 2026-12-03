@@ -24,8 +24,10 @@ license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+# The name of the program file; LAUNCHER_BIN of the release workflow must be
+# the same (README.md, "Program names").
 [[bin]]
-name = "launcher"
+name = "equilcraft-launcher"
 path = "src/main.rs"
 
 [dependencies]

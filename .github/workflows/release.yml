@@ -14,8 +14,10 @@ on:
 env:
   CARGO_TERM_COLOR: always
   EQUIL_BUILD: ${{ github.run_number }}
-  LAUNCHER_BIN: launcher
-  PRESTARTER_BIN: prestarter
+  # The program names, the [[bin]] names of Cargo.toml and prestarter/Cargo.toml.
+  # The file names of the release, the AppImages and the macOS app follow them.
+  LAUNCHER_BIN: equilcraft-launcher
+  PRESTARTER_BIN: EquilCraft
   # The bundle identifier of the macOS prestarter app.
   BUNDLE_ID: com.equilcraft.launcher
 

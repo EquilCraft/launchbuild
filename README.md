@@ -70,8 +70,8 @@ minutes.
 
 ```sh
 git submodule update --init
-EQUIL_BUILD=1 cargo build --release           # target/release/launcher
-(cd prestarter && cargo build --release)      # prestarter/target/release/prestarter
+EQUIL_BUILD=1 cargo build --release           # target/release/equilcraft-launcher
+(cd prestarter && cargo build --release)      # prestarter/target/release/EquilCraft
 cargo clippy --workspace --all-targets -- -D warnings
 (cd prestarter && cargo clippy --all-targets -- -D warnings)
 ```
@@ -105,6 +105,17 @@ The branding comes from the site:
 
 The macOS bundle identifier of the prestarter app is `BUNDLE_ID` in the
 workflow.
+
+## Program names
+
+The prestarter is `EquilCraft` (`EquilCraft.exe` on Windows), the file players
+download from the site, and the launcher it installs is `equilcraft-launcher`.
+The names are the `[[bin]]` names of `prestarter/Cargo.toml` and `Cargo.toml`
+and must equal `PRESTARTER_BIN` and `LAUNCHER_BIN` of the workflow, which
+name every file of a release: `artifacts.txt`, the AppImages and their desktop
+entries, the macOS `EquilCraft.app` and `prestarter-downloads`. A later rename
+is possible (the prestarter replaces a launcher of another name), but players
+keep the prestarter under the name they downloaded.
 
 ## Updating equilauncher
 

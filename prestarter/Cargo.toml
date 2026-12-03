@@ -11,8 +11,10 @@ license = "GPL-3.0-only"
 rust-version = "1.100"
 publish = false
 
+# The name of the program file players download; PRESTARTER_BIN of the release
+# workflow must be the same (README.md, "Program names").
 [[bin]]
-name = "prestarter"
+name = "EquilCraft"
 path = "src/main.rs"
 
 [dependencies]
