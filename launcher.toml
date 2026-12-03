@@ -1,6 +1,7 @@
-# The settings of your launcher, compiled into the launcher and the prestarter
-# at build time (build.rs checks this file and the files it names). Paths are
-# relative to this file. Edit it, rebuild, and publish a new release.
+# The settings of the EquilCraft launcher, compiled into the launcher and the
+# prestarter at build time (build.rs checks this file and the files it names).
+# Paths are relative to this file. Edit it, push to master, and the next
+# release carries it. Every key: equilauncher/docs/en/guides/launcher.md.
 #
 # This is the build-time file of the project. The `launcher.toml` that the
 # launcher may keep in a player's data directory is another file, with other
@@ -8,18 +9,21 @@
 
 # The one URL the launcher and the prestarter know. Every other URL comes from
 # the backend. Required; http or https.
-backend_url = "https://play.example.org/"
+backend_url = "https://launcher.equilcraft.com/"
 
 # Names the data directory of the project (`~/.<project_name>` on Linux, macOS
-# and FreeBSD, `%APPDATA%\<project_name>` on Windows). 1-64 characters of
-# A-Z a-z 0-9 . _ -, not starting with a dot. Default: "equilauncher".
-project_name = "my-project"
+# and FreeBSD, `%APPDATA%\<project_name>` on Windows), which holds the
+# accounts, the settings, the game clients and the installed launcher; it also
+# names the OS secret store entry ("equilauncher <project_name>") and the
+# window's app id. Never change it: after the update every player would start
+# from an empty directory, logged out and without the downloaded games.
+project_name = "equilcraft"
 
-# The public Ed25519 keys (base64) that sign your releases and manifests. Make
-# one with `equil-publisher keygen <file>`, which prints the public key; put it
-# here. With no key nothing verifies and the prestarter installs nothing.
-# Default: none.
-public_keys = []
+# The public Ed25519 keys (base64) that the launcher and the prestarter trust.
+# This is the production signing key; its secret half is only on the server
+# that publishes releases. A release signed by any other key is refused, so
+# never drop this one: see README.md before rotating it.
+public_keys = ["HvJSFjmJR+x5csPJtDWg5jcZO73nMhflHt+l7Dya82k="]
 
 # How many accounts a player may add. At least 1. Default: 3.
 max_accounts = 3
@@ -46,24 +50,26 @@ hide_to_tray = true
 # language = "ru"
 
 # The language when `language` is unset: "en" or "ru". Default: "en".
-default_language = "en"
+default_language = "ru"
 
 [branding]
-# The name of your project, shown in the launcher. Default: none.
-name = "My Project"
+# The name of the project, in the window title and on the login screen.
+name = "EquilCraft"
 
-# The accent colour, "#rrggbb". Default: "#f0bb3b" (gold).
-gold = "#2fb7a5"
+# The accent colour of buttons, marks and highlights, "#rrggbb": the site's
+# accent (`--primary` in equilbackend's assets/css/tokens.css).
+gold = "#f0bb3b"
 
-# The logo, an SVG file with a viewBox (or a numeric width and height).
-# Default: the launcher shows the name only.
+# The logo, an SVG file with a viewBox: the site's logo, drawable by resvg
+# (README.md, "Branding").
 logo = "branding/logo.svg"
 
 # The glow behind the logo: a PNG, square, at least 400 px, better 800 px. The
-# launcher scales it to each logo size. It needs a logo. Default: none.
+# launcher scales it to each logo size. It needs a logo.
 backlight = "branding/backlight.png"
 
-# The icon of the tray, a PNG; 64 px is enough. Default: the launcher's own.
+# The icon of the tray, a PNG; 64 px is enough. The Linux AppImages use this
+# file as their icon too.
 tray_icon = "branding/tray.png"
 
 # The fonts of the interface. Each key is one TTF or OTF file, or a list of
