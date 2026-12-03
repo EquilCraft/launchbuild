@@ -4,10 +4,9 @@
 use std::process::ExitCode;
 
 use equilauncher::Launcher;
-use example_plugin::Example;
 
 fn main() -> ExitCode {
-    Launcher::new(equilauncher::project!())
-        .plugin(Example)
-        .run()
+    // Plugins go between `new` and `run`, one `.plugin(..)` each; their hooks
+    // run in this order. See README.md, "Plugins".
+    Launcher::new(equilauncher::project!()).run()
 }

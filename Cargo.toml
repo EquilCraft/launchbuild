@@ -1,8 +1,9 @@
 [workspace]
 resolver = "3"
-members = ["plugins/*"]
-# The launcher's repository is a submodule, and the prestarter is a workspace
-# of its own.
+# A plugin is a crate under plugins/ and a path dependency of the launcher,
+# which makes it a member of this workspace (README.md, "Plugins"). The
+# launcher's repository is a submodule, and the prestarter is a workspace of
+# its own.
 exclude = ["equilauncher", "prestarter"]
 
 [workspace.package]
@@ -29,7 +30,6 @@ path = "src/main.rs"
 
 [dependencies]
 equilauncher.workspace = true
-example-plugin = { path = "plugins/example" }
 
 [build-dependencies]
 equil-format = { path = "equilauncher/crates/equil-format", features = ["embed"] }
